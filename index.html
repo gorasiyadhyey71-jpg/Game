@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Dhyey Horizon - Open World Driving</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body { overflow: hidden; background: #090d16; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        /* Start Screen */
+        #start-screen {
+            position: absolute; inset: 0; z-index: 200;
+            background: radial-gradient(circle at center, rgba(15, 25, 45, 0.78), rgba(5, 8, 15, 0.96));
+            backdrop-filter: blur(8px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; padding: 20px; transition: opacity 0.5s ease;
+        }
+        #game-logo-img {
+            max-width: 320px; width: 78%; border-radius: 16px;
+            box-shadow: 0 10px 35px rgba(0, 242, 254, 0.35); margin-bottom: 16px;
+        }
+        #title-banner {
+            font-size: clamp(34px, 7vw, 66px); font-weight: 900; letter-spacing: 4px;
+            background: linear-gradient(90deg, #ffffff, #00f2fe, #ff7b00);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            text-transform: uppercase; margin-bottom: 6px;
+        }
+        #subtitle {
+            color: #b0c4de; font-size: 13px; letter-spacing: 5px;
+            text-transform: uppercase; margin-bottom: 32px;
+        }
+        #play-btn {
+            background: linear-gradient(135deg, #00f2fe, #4facfe);
+            color: #090d16; border: none; padding: 16px 52px;
+            font-size: 20px; font-weight: 900; letter-spacing: 3px;
+            border-radius: 50px; cursor: pointer;
+            box-shadow: 0 0 25px rgba(0, 242, 254, 0.6);
+        }
+        #play-btn:active { transform: scale(0.96); }
+
+        #loading {
+            position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85); color: #00f2fe; padding: 10px 22px;
+            border-radius: 30px; font-size: 13px; z-index: 250; display: none;
+            border: 1px solid rgba(0, 242, 254, 0.4);
+        }
+
+        /* HUD & Camera Button */
+        #hud {
+            position: absolute; bottom: 25px; right: 25px; display: none;
+            background: rgba(10, 15, 25, 0.82); backdrop-filter: blur(10px);
+            padding: 15px 25px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.15);
+            color: white; text-align: right;
+        }
+        #speed { font-size: 48px; font-weight: 800; color: #00f2fe; line-height: 1; }
+        #unit { font-size: 12px; color: #aaa; letter-spacing: 2px; }
+
+        #cam-btn {
+            position: absolute; top: 20px; left: 20px; z-index: 50; display: none;
+            background: rgba(15, 22, 36, 0.88); color: #00f2fe;
+            border: 1px solid rgba(0, 242, 254, 0.45); padding: 10px 16px;
+            border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;
+        }
+
+        /* Mobile Controls */
+        .mobile-btn {
+            position: absolute; bottom: 25px; width: 65px; height: 65px;
+            background: rgba(255, 255, 255, 0.16); border: 2px solid rgba(255, 255, 255, 0.35);
+            border-radius: 50%; color: white; font-size: 22px; display: none;
+            justify-content: center; align-items: center; touch-action: none;
+        }
+        #btn-left { left: 25px; }
+        #btn-right { left: 105px; }
+        #btn-gas { right: 25px; bottom: 110px; background: rgba(0, 255, 100, 0.25); }
+        #btn-brake { right: 105px; bottom: 110px; background: rgba(255, 50, 50, 0.25); }
+
+        @media (max-width: 768px) {
+            #hud { bottom: auto; top: 20px; right: 20px; padding: 10px 15px; }
+            #speed { font-size: 32px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-screen">
+    <img id="game-logo-img" src="logo.png" alt="Dhyey Horizon" onerror="this.style.display='none'">
+    <div id="title-banner">DHYEY HORIZON</div>
+    <div id="subtitle">Open World Driving Experience</div>
+    <button id="play-btn">▶ PLAY</button>
+</div>
+
+<div id="loading">Loading Car...</div>
+
+<button id="cam-btn">🎥 Camera</button>
+
+<div id="hud">
+    <div id="speed">0</div>
+    <div id="unit">KM/H</div>
+</div>
+
+<div class="mobile-btn" id="btn-left">◀</div>
+<div class="mobile-btn" id="btn-right">▶</div>
+<div class="mobile-btn" id="btn-gas">▲</div>
+<div class="mobile-btn" id="btn-brake">▼</div>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com",
+        "three/addons/": "https://unpkg.com"
+    }
+}
+</script>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.FogExp2(0x87ceeb, 0.0016);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1500);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.body.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1.0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 2.0);
+    dirLight.position.set(100, 150, 80);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    const d = 120;
+    dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Grass & Road Textures
+    const texLoader = new THREE.TextureLoader();
+
+    const grassTex = texLoader.load('grass.jpg');
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(150, 150);
+
+    const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(3000, 3000),
+        new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const roadTex = texLoader.load('road.jpg');
+    roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
+    roadTex.repeat.set(1, 90);
+    roadTex.anisotropy = 16;
+
+    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.65 });
+    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(22, 2400), roadMat);
+    mainRoad.rotation.x = -Math.PI / 2;
+    mainRoad.position.y = 0.04;
+    mainRoad.receiveShadow = true;
+    scene.add(mainRoad);
+
+    const crossRoad = new THREE.Mesh(new THREE.PlaneGeometry(22, 2400), roadMat);
+    crossRoad.rotation.x = -Math.PI / 2;
+    crossRoad.rotation.z = Math.PI / 2;
+    crossRoad.position.y = 0.05;
+    crossRoad.receiveShadow = true;
+    scene.add(crossRoad);
+
+    // Horizon Mountains
+    const mountainMat = new THREE.MeshStandardMaterial({ color: 0x526075, roughness: 0.95 });
+    for (let i = 0; i < 36; i++) {
+        const angle = (i / 36) * Math.PI * 2;
+        const dist = 600 + Math.random() * 250;
+        const height = 100 + Math.random() * 160;
+        const radius = 80 + Math.random() * 90;
+        const mountain = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 6), mountainMat);
+        mountain.position.set(Math.cos(angle) * dist, height / 2 - 5, Math.sin(angle) * dist);
+        scene.add(mountain);
+    }
+
+    // Single Car Loader (car.glb)
+    const carContainer = new THREE.Group();
+    scene.add(carContainer);
+
+    const loadingEl = document.getElementById('loading');
+    loadingEl.style.display = 'block';
+
+    const loader = new GLTFLoader();
+    loader.load(
+        'car.glb',
+        (gltf) => {
+            const model = gltf.scene;
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const scale = 4.5 / Math.max(size.x, size.y, size.z);
+            model.scale.setScalar(scale);
+
+            model.traverse((child) => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                }
+            });
+
+            model.rotation.y = Math.PI;
+            carContainer.add(model);
+            loadingEl.style.display = 'none';
+        },
+        undefined,
+        () => {
+            loadingEl.innerText = 'Error: car.glb GitHub folder mein nahi mili!';
+        }
+    );
+
+    let gameStarted = false;
+    document.getElementById('play-btn').addEventListener('click', () => {
+        gameStarted = true;
+        const startScreen = document.getElementById('start-screen');
+        startScreen.style.opacity = '0';
+        setTimeout(() => { startScreen.style.display = 'none'; }, 500);
+
+        document.getElementById('hud').style.display = 'block';
+        document.getElementById('cam-btn').style.display = 'block';
+        if (window.innerWidth <= 768) {
+            document.querySelectorAll('.mobile-btn').forEach(b => b.style.display = 'flex');
+        }
+    });
+
+    let camMode = 0;
+    document.getElementById('cam-btn').addEventListener('click', () => {
+        camMode = (camMode + 1) % 2;
+    });
+
+    const keys = { w: false, a: false, s: false, d: false, space: false };
+    let speed = 0, steering = 0, carAngle = 0;
+
+    window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
+        if (k === 's' || e.key === 'ArrowDown') keys.s = true;
